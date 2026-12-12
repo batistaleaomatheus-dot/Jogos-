@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dino</title>
+<style>
+:root{--bg:#0e1014;--panel:#171a22;--line:#2a3040;--text:#e8eaf0;--muted:#8d94a7;--accent:#3ddc97}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{
+  background:var(--bg);color:var(--text);
+  font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+  padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));
+  user-select:none;-webkit-user-select:none;overflow:hidden;
+}
+canvas{
+  width:min(96vw,560px);height:auto;aspect-ratio:560/420;
+  border:1px solid var(--line);border-radius:14px;touch-action:none;display:block;
+}
+.row{width:min(96vw,560px);display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{
+  font:inherit;font-weight:700;font-size:1.05rem;border-radius:12px;padding:16px 10px;
+  border:1px solid var(--line);touch-action:none;cursor:pointer;
+}
+#jump{background:var(--accent);color:#08130e;border-color:var(--accent)}
+#duck{background:var(--panel);color:var(--text)}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Jogo do dinossauro"></canvas>
+<div class="row">
+  <button id="jump" type="button">Pular</button>
+  <button id="duck" type="button">Abaixar</button>
+</div>
+
+<script>
+(function(){
+  var W=560,H=420,GY=340,DX=60;
+  var cv=document.getElementById("c"),ctx=cv.getContext("2d");
+  var dpr=Math.min(window.devicePixelRatio||1,3);
+  cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+
+  function load(){try{return parseInt(localStorage.getItem("dino-best"),10)||0}catch(e){return 0}}
+  function save(v){try{localStorage.setItem("dino-best",String(v))}catch(e){}}
+
+  var best=load(),st,last=0,held=false;
+
+  function init(){
+    st={run:false,over:false,overAt:0,dist:0,speed:250,y:0,vy:0,duck:held,obs:[],gap:300,
+        clouds:[{x:120,y:70},{x:360,y:110},{x:520,y:60}]};
+  }
+  function score(){return Math.floor(st.dist/10)}
+
+  function jump(){
+    if(st.over){
+      if(performance.now()-st.overAt>400){init();st.run=true}
+      return;
+    }
+    st.run=true;
+    if(st.y===0)st.vy=560;
+  }
+
+  function update(dt){
+    st.clouds.forEach(function(c){c.x-=(st.run?st.speed:40)*.08*dt;if(c.x<-60)c.x=W+40});
+    if(!st.run||st.over)return;
+
+    st.speed=Math.min(250+score()*.3,540);
+    st.dist+=st.speed*dt;
+
+    if(st.y>0||st.vy>0){
+      st.vy-=(st.duck?4100:1700)*dt;
+      st.y+=st.vy*dt;
+      if(st.y<=0){st.y=0;st.vy=0}
+    }
+
+    var o=st.obs,l=o[o.length-1];
+    if(!l||W-l.x>st.gap){
+      if(score()>250&&Math.random()<.3){
+        o.push({b:1,x:W+10,w:46,h:26,a:Math.random()<.5?30:6});
+      }else{
+        var n=1+Math.floor(Math.random()*3);
+        o.push({b:0,x:W+10,w:n*18,h:34+Math.floor(Math.random()*3)*8,a:0,n:n});
+      }
+      st.gap=220+Math.random()*240+st.speed*.35;
+    }
+    o.forEach(function(b){b.x-=st.speed*dt});
+    while(o.length&&o[0].x+o[0].w<0)o.shift();
+
+    var low=st.duck&&st.y===0,dh=low?26:44,dw=low?54:40,dx=DX+2,dy=GY-st.y-dh;
+    for(var i=0;i<o.length;i++){
+      var b=o[i],ox=b.x+2,oy=GY-b.a-b.h+2,ow=b.w-4,oh=b.h-4;
+      if(dx+dw>ox&&dx<ox+ow&&dy+dh>oy&&dy<oy+oh){
+        st.over=true;st.overAt=performance.now();
+        if(score()>best){best=score();save(best)}
+        break;
+      }
+    }
+  }
+
+  function R(x,y,w,h){ctx.fillRect(x,y,w,h)}
+
+  function drawDino(){
+    var low=st.duck&&st.y===0,leg=st.run&&!st.over&&st.y===0?Math.floor(st.dist/18)%2:0;
+    ctx.fillStyle="#3ddc97";
+    if(low){
+      var y=GY-30;
+      R(0,y+8,48,16,0);R(38,y,20,16);R(0,y+10,6,8);
+      R(8,y+24,8,leg?6:3);R(26,y+24,8,leg?3:6);
+      ctx.fillStyle=st.over?"#ff6b6b":"#0e1014";R(50,y+4,4,4);
+    }else{
+      var t=GY-st.y-48;
+      R(20,t,24,20);R(4,t+18,28,22);R(0,t+20,6,10);R(30,t+30,8,4);
+      R(8,t+40,8,st.y>0?8:(leg?8:4));R(22,t+40,8,st.y>0?8:(leg?4:8));
+      ctx.fillStyle=st.over?"#ff6b6b":"#0e1014";R(36,t+4,4,4);
+    }
+  }
+
+  function drawObs(b){
+    if(b.b){
+      var t=GY-b.a-26,up=Math.floor(st.dist/14)%2;
+      ctx.fillStyle="#a78bfa";
+      R(b.x+6,t+8,28,10);R(b.x+30,t+6,10,8);R(b.x+40,t+10,6,3);
+      if(up)R(b.x+10,t,12,8);else R(b.x+10,t+18,12,8);
+    }else{
+      ctx.fillStyle="#ffb454";
+      for(var i=0;i<b.n;i++){
+        var x=b.x+i*18,y=GY-b.h;
+        R(x+5,y,8,b.h);R(x,y+16,6,4);R(x,y+8,4,12);R(x+12,y+22,6,4);R(x+14,y+14,4,12);
+      }
+    }
+  }
+
+  function text(s,x,y,size,color,align){
+    ctx.font="bold "+size+"px 'Trebuchet MS',system-ui,sans-serif";
+    ctx.fillStyle=color;ctx.textAlign=align||"left";ctx.fillText(s,x,y);
+  }
+  function pad(n){return String(n).padStart(5,"0")}
+
+  function draw(){
+    var g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,"#0e1014");g.addColorStop(1,"#171c2a");
+    ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+
+    ctx.fillStyle="#222a3d";
+    st.clouds.forEach(function(c){R(c.x,c.y,44,8);R(c.x+10,c.y-6,24,8)});
+
+    ctx.fillStyle="#3a4256";R(0,GY,W,2);
+    var off=st.dist%40;
+    for(var x=-off;x<W;x+=40){R(x,GY+10+(Math.floor((x+off)/40)%3)*6,12,2)}
+
+    st.obs.forEach(drawObs);
+    ctx.save();ctx.translate(DX,0);drawDino();ctx.restore();
+
+    text("TAKESHI ARCADE",16,28,13,"#8d94a7");
+    text("Recorde "+pad(best)+"   "+pad(score()),W-16,28,15,"#e8eaf0","right");
+
+    if(!st.run){
+      text("Dino",W/2,150,34,"#e8eaf0","center");
+      text("Toque, seta para cima ou espaço para pular",W/2,184,14,"#8d94a7","center");
+    }
+    if(st.over){
+      text("Fim de jogo",W/2,150,34,"#ff6b6b","center");
+      text("Toque para jogar de novo",W/2,184,14,"#8d94a7","center");
+    }
+  }
+
+  function frame(t){
+    var dt=Math.min((t-last)/1000||0,.033);last=t;
+    update(dt);draw();requestAnimationFrame(frame);
+  }
+
+  function setDuck(v){held=v;st.duck=v}
+
+  cv.addEventListener("pointerdown",function(e){e.preventDefault();jump()});
+  var jb=document.getElementById("jump"),db=document.getElementById("duck");
+  jb.addEventListener("pointerdown",function(e){e.preventDefault();jump()});
+  db.addEventListener("pointerdown",function(e){e.preventDefault();setDuck(true)});
+  ["pointerup","pointerleave","pointercancel"].forEach(function(n){
+    db.addEventListener(n,function(){setDuck(false)});
+  });
+
+  document.addEventListener("keydown",function(e){
+    if(e.code==="Space"||e.code==="ArrowUp"||e.code==="KeyW"){e.preventDefault();if(!e.repeat)jump()}
+    else if(e.code==="ArrowDown"||e.code==="KeyS"){e.preventDefault();setDuck(true)}
+  });
+  document.addEventListener("keyup",function(e){
+    if(e.code==="ArrowDown"||e.code==="KeyS")setDuck(false);
+  });
+
+  init();requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
